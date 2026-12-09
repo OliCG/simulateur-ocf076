@@ -92,9 +92,9 @@
 
 <div class="card hidden" id="cardSeq">
   <h2>3. Séquences lues dans l'export et consommations</h2>
-  <p class="hint">Les durées viennent de l'export. Pour la consommation, la valeur lue dans l'export est reprise telle quelle (case grisée). Quand l'export ne la donne pas, relève la consommation moyenne affichée à l'écran du simulateur pour ce passage et saisis-la en l/100 km. Une case laissée vide reste vide dans le compte rendu : n'inscris jamais une valeur estimée.</p>
+  <p class="hint">Les durées viennent de l'export ; la durée réalisée (tous passages + débriefing intermédiaire) est préremplie et reste modifiable, par exemple quand le simulateur n'a pas enregistré un parcours. Pour la consommation, la valeur lue dans l'export est reprise telle quelle (case grisée). Quand l'export ne la donne pas, relève la consommation moyenne affichée à l'écran du simulateur pour ce passage et saisis-la en l/100 km. Une case laissée vide reste vide dans le compte rendu : n'inscris jamais une valeur estimée.</p>
   <table id="seqTable">
-    <thead><tr><th>Séquence</th><th class="c">Prévu</th><th class="c">1er passage</th><th class="c">2e passage</th><th class="c">Conso 1er (l/100 km)</th><th class="c">Conso 2e (l/100 km)</th></tr></thead>
+    <thead><tr><th>Séquence</th><th class="c">Prévu</th><th class="c">1er passage</th><th class="c">2e passage</th><th class="c">Durée réalisée (min)</th><th class="c">Conso 1er (l/100 km)</th><th class="c">Conso 2e (l/100 km)</th></tr></thead>
     <tbody></tbody>
   </table>
 </div>
@@ -377,7 +377,8 @@
       }
       const s = M.seqData[q.n];
       const sim = (s.all || []).reduce((a, e) => a + (e.duree || 0), 0);
-      const r = sim > 0 ? sim + (q.auto || 0) : 0;
+      let r = sim > 0 ? sim + (q.auto || 0) : 0;
+      if (S.durees && S.durees[q.n] != null && !isNaN(S.durees[q.n])) r = S.durees[q.n];
       if (r > 0) totReal += r; else manque = true;
       rows.push([C(q.n), q.titre, C(q.org), C(q.prevu + " min"), r > 0 ? C(r + " min") : blank()]);
     });
@@ -487,7 +488,7 @@ function fillForm() {
   const tb = $("seqTable").querySelector("tbody"); tb.innerHTML = "";
   GSTA.SEQUENCES.forEach((q) => {
     if (q.n.startsWith("D")) {
-      tb.insertAdjacentHTML("beforeend", `<tr><td><em>${q.titre}</em></td><td class="c">${q.prevu} min</td><td class="c" colspan="4"><em>Durée saisie à l'étape 2</em></td></tr>`);
+      tb.insertAdjacentHTML("beforeend", `<tr><td><em>${q.titre}</em></td><td class="c">${q.prevu} min</td><td class="c" colspan="5"><em>Durée saisie à l'étape 2</em></td></tr>`);
       return;
     }
     const s = M.seqData[q.n];
@@ -495,6 +496,9 @@ function fillForm() {
     else if (!s.p2) warns.push(`Séquence ${q.n} : un seul passage enregistré.`);
     if (s.note) warns.push(`Séquence ${q.n} : ${s.note}`);
     const cell = (p) => p ? `${p.duree} min` : "–";
+    const sim = (s.all || []).reduce((a, e) => a + (e.duree || 0), 0);
+    const r = sim > 0 ? sim + (q.auto || 0) : null;
+    const dur = `<td class="c"><input type="number" step="1" min="0" max="300" id="d${q.n}" value="${r == null ? "" : r}" ${r == null ? 'placeholder="à saisir"' : ""}></td>`;
     let conso = "";
     if (q.n === "1") conso = '<td class="c" colspan="2"><span class="hint">sans objet</span></td>';
     else {
@@ -502,7 +506,7 @@ function fillForm() {
       const inp = (i, v) => `<td class="c"><input type="number" step="0.1" min="0" max="99" id="c${q.n}_${i}" value="${v == null ? "" : v.toFixed(2).replace(/\.?0+$/, "")}" ${v == null ? 'placeholder="écran"' : "readonly title=\"valeur lue dans l'export\""}></td>`;
       conso = inp(0, a) + inp(1, b);
     }
-    tb.insertAdjacentHTML("beforeend", `<tr><td>${q.n}. ${q.titre}</td><td class="c">${q.prevu} min</td><td class="c">${cell(s.p1)}</td><td class="c">${cell(s.p2)}</td>${conso}</tr>`);
+    tb.insertAdjacentHTML("beforeend", `<tr><td>${q.n}. ${q.titre}</td><td class="c">${q.prevu} min</td><td class="c">${cell(s.p1)}</td><td class="c">${cell(s.p2)}</td>${dur}${conso}</tr>`);
   });
   $("warnings").innerHTML = warns.map((w) => `<div class="warn">${w}</div>`).join("");
   ["cardSession", "cardSeq", "cardGen"].forEach((id) => $(id).classList.remove("hidden"));
@@ -515,9 +519,11 @@ function collect() {
     const a = $("c" + n + "_0").value, b = $("c" + n + "_1").value;
     conso[n] = [a === "" ? null : parseFloat(a), b === "" ? null : parseFloat(b)];
   });
+  const durees = {};
+  ["1", "2", "3", "4", "5", "6"].forEach((n) => { const v = $("d" + n).value; durees[n] = v === "" ? null : parseInt(v); });
   const p = Object.assign({}, P, { nom: $("nom").value.trim(), prenom: $("prenom").value.trim(), date: $("date").value || P.date });
   const M = GSTA.build(p, {
-    conso, vehicule: $("vehicule").value, secteur: $("secteur").value, dateFr: GSTA.dateFrancaise(p.date),
+    conso, durees, vehicule: $("vehicule").value, secteur: $("secteur").value, dateFr: GSTA.dateFrancaise(p.date),
     debrief: [$("deb1").value === "" ? null : +$("deb1").value, $("deb2").value === "" ? null : +$("deb2").value],
   });
   return { M, filename: `Compte rendu individuel - ${p.nom} ${p.prenom} - ${p.date}.pdf` };
