@@ -92,7 +92,7 @@
 
 <div class="card hidden" id="cardSeq">
   <h2>3. Séquences lues dans l'export et consommations</h2>
-  <p class="hint">Les durées et les scores viennent de l'export. Pour la consommation, la valeur lue dans l'export est reprise telle quelle (case grisée). Quand l'export ne la donne pas, relève la consommation moyenne affichée à l'écran du simulateur pour ce passage et saisis-la en l/100 km. Une case laissée vide reste vide dans le compte rendu : n'inscris jamais une valeur estimée.</p>
+  <p class="hint">Les durées viennent de l'export. Pour la consommation, la valeur lue dans l'export est reprise telle quelle (case grisée). Quand l'export ne la donne pas, relève la consommation moyenne affichée à l'écran du simulateur pour ce passage et saisis-la en l/100 km. Une case laissée vide reste vide dans le compte rendu : n'inscris jamais une valeur estimée.</p>
   <table id="seqTable">
     <thead><tr><th>Séquence</th><th class="c">Prévu</th><th class="c">1er passage</th><th class="c">2e passage</th><th class="c">Conso 1er (l/100 km)</th><th class="c">Conso 2e (l/100 km)</th></tr></thead>
     <tbody></tbody>
@@ -311,7 +311,7 @@
                        s.p2 && s.p2.criteres["Consommation moyenne"] ? num(s.p2.criteres["Consommation moyenne"].res) : null];
       const typed = (saisie.conso && saisie.conso[n]) || [null, null];
       conso[n] = [fromPdf[0] != null ? fromPdf[0] : typed[0], fromPdf[1] != null ? fromPdf[1] : typed[1]];
-      conso[n] = conso[n].map((v) => (v == null || v === "" || isNaN(v) ? null : +v));
+      conso[n] = conso[n].map((v) => (v == null || v === "" || isNaN(v) || +v <= 0 ? null : +v));
     });
     return { p, saisie, seqData, conso };
   }
@@ -355,114 +355,51 @@
   function docDefinition(M, logoDataUrl) {
     const P = M.p, S = M.saisie;
     const ORANGE = "#f28c00", GREY = "#8a8a8a", BEIGE = "#faf3e8";
-    const badge = (v) => v == null ? { text: "–", color: "#999", bold: true, alignment: "center" }
-      : { text: v + " %", color: v >= 70 ? "#2e8b57" : v >= 40 ? "#d97a00" : "#e04b4b", bold: true, alignment: "center" };
-    const prog = (a, b) => (a == null || b == null) ? { text: "–", alignment: "center" }
-      : { text: (b - a > 0 ? "+" : "") + (b - a) + " pts", color: b - a > 0 ? "#2e8b57" : b - a < 0 ? "#e04b4b" : "#222", bold: true, alignment: "center" };
-    const blank = () => ({ text: "________", color: "#888", alignment: "center", noWrap: true });
+    const blank = () => ({ text: "", alignment: "center" });
     const C = (t, extra) => Object.assign({ text: t, alignment: "center", noWrap: true }, extra || {});
-    const H = (t) => ({ text: t, style: "th" });
-    const h2 = (t, extra) => Object.assign({ table: { widths: ["*"], body: [[{ text: t, style: "h2" }]] }, layout: { fillColor: () => ORANGE, hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 }, margin: [0, 12, 0, 6] }, extra || {});
+    const H = (t) => ({ text: t, style: "th", alignment: "center" });
+    const h2 = (t) => ({ table: { widths: ["*"], body: [[{ text: t, style: "h2" }]] }, layout: { fillColor: () => ORANGE, hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 }, margin: [0, 10, 0, 5] });
     const layout = {
-      fillColor: (i, node) => (i === 0 ? GREY : i % 2 === 0 ? BEIGE : null),
-      hLineWidth: () => 0.5, vLineWidth: () => 0, hLineColor: () => "#ddd", paddingTop: () => 3, paddingBottom: () => 3,
+      fillColor: (i) => (i === 0 ? GREY : i % 2 === 0 ? BEIGE : null),
+      hLineWidth: () => 0.5, vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0 : 0.5), hLineColor: () => "#ccc", vLineColor: () => "#ddd",
+      paddingTop: () => 3.5, paddingBottom: () => 3.5,
     };
 
-    // 2. Déroulement
-    const rows = [[H("N°"), H("Séquence"), H("Organisation prévue"), H("Durée prévue"), H("Durée réalisée")]];
-    let totReal = 0;
+    // Durées par séquence
+    const rows = [[H("N°"), { text: "Séquence", style: "th" }, H("Organisation prévue"), H("Durée prévue"), H("Durée réalisée")]];
+    let totReal = 0, manque = false;
     SEQUENCES.forEach((q) => {
       if (q.n.startsWith("D")) {
         const d = S.debrief[q.n === "D1" ? 0 : 1];
-        rows.push([C(""), { text: q.titre, italics: true }, { text: q.org, italics: true }, C(q.prevu + " min"), C(d == null ? "________" : d + " min")]);
+        if (d != null) totReal += d; else manque = true;
+        rows.push([C(""), { text: q.titre, italics: true }, { text: q.org, italics: true, alignment: "center" }, C(q.prevu + " min"), d == null ? blank() : C(d + " min")]);
         return;
       }
       const s = M.seqData[q.n];
       const sim = (s.all || []).reduce((a, e) => a + (e.duree || 0), 0);
-      const r = sim > 0 ? sim + (q.auto || 0) : 0; totReal += r;
-      const dr = sim > 0 ? `${r} min` : "________";
-      rows.push([C(q.n), q.titre, q.org, C(q.prevu + " min"), C(dr)]);
+      const r = sim > 0 ? sim + (q.auto || 0) : 0;
+      if (r > 0) totReal += r; else manque = true;
+      rows.push([C(q.n), q.titre, C(q.org), C(q.prevu + " min"), r > 0 ? C(r + " min") : blank()]);
     });
-    const debTot = (S.debrief[0] || 0) + (S.debrief[1] || 0);
-    const tot = totReal + debTot;
     rows.push([C(""), { text: "Total", bold: true }, "", C("190 min – 3 h 10", { bold: true }),
-      C(`${tot} min – ${Math.floor(tot / 60)} h ${String(tot % 60).padStart(2, "0")}`, { bold: true })]);
+      manque ? blank() : C(`${totReal} min – ${Math.floor(totReal / 60)} h ${String(totReal % 60).padStart(2, "0")}`, { bold: true })]);
 
-    // 3. Consommation
-    const cr = [[H("Séquence"), H("Objectif"), H("1er passage"), H("2e passage"), H("Écart entre passages"), H("Écart à l'objectif (2e)")]];
-    const v1 = [], v2 = [];
+    // Consommation par séquence
+    const cr = [[H("N°"), { text: "Séquence", style: "th" }, H("Objectif"), H("1er passage"), H("2e passage")]];
     ["2", "3", "4", "5", "6"].forEach((n) => {
-      const [a, b] = M.conso[n]; if (a != null) v1.push(a); if (b != null) v2.push(b);
+      const [a, b] = M.conso[n];
       const q = SEQUENCES.find((x) => x.n === n);
-      const ecart = (x) => (x == null ? blank() : C((x > 0 ? "+ " : x < 0 ? "− " : "") + fr(Math.abs(x), 1) + " l/100 km", { color: x < 0 ? "#2e8b57" : x > 0 ? "#e04b4b" : "#222", bold: true }));
-      cr.push([`${n}. ${q.titre}`, C(`≤ ${OBJ_CONSO} l/100 km`), a == null ? blank() : C(fr(a, 1) + " l/100 km"), b == null ? blank() : C(fr(b, 1) + " l/100 km"),
-        a != null && b != null ? ecart(b - a) : blank(), b != null ? ecart(b - OBJ_CONSO) : blank()]);
-    });
-    const m1 = v1.length === 5 ? v1.reduce((x, y) => x + y) / 5 : null, m2 = v2.length === 5 ? v2.reduce((x, y) => x + y) / 5 : null;
-    cr.push([{ text: "Moyenne de la session", bold: true }, C(`≤ ${OBJ_CONSO} l/100 km`, { bold: true }), m1 == null ? blank() : C(fr(m1, 1) + " l/100 km", { bold: true }), m2 == null ? blank() : C(fr(m2, 1) + " l/100 km", { bold: true }),
-      m1 != null && m2 != null ? C((m2 - m1 > 0 ? "+ " : "− ") + fr(Math.abs(m2 - m1), 1) + " l/100 km", { bold: true }) : blank(),
-      m2 != null ? C((m2 - OBJ_CONSO > 0 ? "+ " : "− ") + fr(Math.abs(m2 - OBJ_CONSO), 1) + " l/100 km", { bold: true }) : blank()]);
-
-    // Indicateurs complémentaires (séquences où ils existent)
-    const ecoKeys = ["Temps de conduite dans la plage verte du régime moteur", "Temps de conduite à consommation zéro", "Utilisation du ralentisseur", "Nombre de redémarrages", "Utilisation du frein"];
-    const ecoSeqs = ["2", "3", "4", "5", "6"].filter((n) => { const s = M.seqData[n]; return (s.p1 && s.p1.criteres[ecoKeys[0]]) || (s.p2 && s.p2.criteres[ecoKeys[0]]); });
-    let ecoTable = null;
-    if (ecoSeqs.length) {
-      const er = [[H("Indicateurs complémentaires d'éco-conduite"), H("Objectif")].concat(ecoSeqs.map((n) => H(`Séq. ${n} – 1er / 2e`)))];
-      ecoKeys.forEach((k) => {
-        const any = ecoSeqs.map((n) => (M.seqData[n].p1 && M.seqData[n].p1.criteres[k]) || (M.seqData[n].p2 && M.seqData[n].p2.criteres[k])).find(Boolean);
-        if (!any) return;
-        er.push([k, C(fmtObj(any.obj, any.type, any.sens))].concat(ecoSeqs.map((n) => {
-          const a = M.seqData[n].p1 && M.seqData[n].p1.criteres[k], b = M.seqData[n].p2 && M.seqData[n].p2.criteres[k];
-          return C(`${a ? fmtVal(a.res, a.type) : "–"} / ${b ? fmtVal(b.res, b.type) : "–"}`);
-        })));
-      });
-      ecoTable = { table: { headerRows: 1, widths: ["*", "auto"].concat(ecoSeqs.map(() => "auto")), body: er }, layout, margin: [0, 8, 0, 0] };
-    }
-
-    // 4. Résultats globaux
-    const gen = { columns: P.generiques.map(([l, v]) => ({ stack: [{ text: l, fontSize: 8, alignment: "center" }, badge(v)], margin: [2, 0, 2, 0] })), margin: [0, 4, 0, 8] };
-    const met = [[H("Compétence"), H("Niveau")]].concat(P.metier.map(([l, v]) => [l, badge(v)]));
-
-    // 5. Détail
-    const detail = [];
-    ["2", "3", "4", "5", "6"].forEach((n) => {
-      const s = M.seqData[n]; if (!s.p1 && !s.p2) return;
-      const q = SEQUENCES.find((x) => x.n === n);
-      const keys = []; CRITERES.forEach((c) => { if ((s.p1 && s.p1.criteres[c[1]]) || (s.p2 && s.p2.criteres[c[1]])) keys.push(c); });
-      if (!keys.find((c) => c[1] === "Consommation moyenne")) { const i = keys.findIndex((c) => c[1] === "Temps passé en excès de vitesse"); keys.splice(i + 1, 0, CRITERES.find((c) => c[1] === "Consommation moyenne")); }
-      const body = [[H("Critère"), H("Objectif"), H("1er passage"), H("2e passage")]];
-      keys.forEach((c) => {
-        const a = s.p1 && s.p1.criteres[c[1]], b = s.p2 && s.p2.criteres[c[1]];
-        let va = a ? fmtVal(a.res, c[3]) : "", vb = b ? fmtVal(b.res, c[3]) : "", obj = a ? fmtObj(a.obj, c[3], c[2]) : b ? fmtObj(b.obj, c[3], c[2]) : "";
-        if (c[1] === "Consommation moyenne") { const [x, y] = M.conso[n]; va = x == null ? "" : fr(x, 1) + " l/100 km"; vb = y == null ? "" : fr(y, 1) + " l/100 km"; obj = obj || `≤ ${OBJ_CONSO} l/100 km`; }
-        body.push([c[1], C(obj), va ? C(va) : blank(), vb ? C(vb) : blank()]);
-      });
-      const exo = (s.p1 && s.p1.exo) || (s.p2 && s.p2.exo) || "";
-      detail.push({ stack: [
-        { text: `Séquence ${n} – ${q.titre}`, style: "h3", margin: [0, 10, 0, 2] },
-        { text: [`Exercice simulateur : ${exo} · 1er passage ${s.p1 ? s.p1.duree + " min" : "–"} `, badge(s.p1 ? s.p1.score : null), ` · 2e passage ${s.p2 ? s.p2.duree + " min" : "–"} `, badge(s.p2 ? s.p2.score : null), " · Progression ", prog(s.p1 ? s.p1.score : null, s.p2 ? s.p2.score : null)], fontSize: 8, color: "#444", margin: [0, 0, 0, 3] },
-        { table: { headerRows: 1, widths: ["*", "auto", "auto", "auto"], body }, layout },
-        s.note ? { text: s.note, fontSize: 8, color: "#7a4a00", fillColor: "#fff6e5", margin: [0, 3, 0, 0] } : null,
-      ].filter(Boolean), unbreakable: true });
+      cr.push([C(n), q.titre, C(`≤ ${OBJ_CONSO} l/100 km`), a == null ? blank() : C(fr(a, 1) + " l/100 km"), b == null ? blank() : C(fr(b, 1) + " l/100 km")]);
     });
 
-    const K = constats(M);
     const dateFr = S.dateFr || P.date;
-    const signBox = (t) => ({ table: { widths: ["*"], heights: [60], body: [[{ text: t, fontSize: 8, color: "#555" }]] }, layout: { hLineColor: () => "#bbb", vLineColor: () => "#bbb" } });
-
     return {
-      pageSize: "A4", pageMargins: [42, 50, 42, 56],
+      pageSize: "A4", pageMargins: [42, 40, 42, 50],
       footer: (cur, tot) => ({ columns: [
         { text: "CG Conseil · Chaussée de Bruxelles 180, 7061 Casteau · 065/79.59.89 · info@cgconseil.eu · BE 0864.612.567", fontSize: 7, color: "#666", width: "*", margin: [42, 0, 0, 0] },
         { text: `Page ${cur} / ${tot}`, fontSize: 7, color: "#666", alignment: "right", width: 90, margin: [0, 0, 42, 0] }], margin: [0, 20, 0, 0] }),
-      defaultStyle: { fontSize: 9, lineHeight: 1.15, color: "#222" },
-      styles: {
-        th: { color: "#fff", bold: true, fontSize: 8 },
-        h2: { fontSize: 11.5, bold: true, color: "#fff" },
-        h3: { fontSize: 10, bold: true },
-        sub: { fontSize: 8.5, color: "#555", margin: [0, 0, 0, 6] },
-      },
+      defaultStyle: { fontSize: 9.5, lineHeight: 1.15, color: "#222" },
+      styles: { th: { color: "#fff", bold: true, fontSize: 9 }, h2: { fontSize: 12, bold: true, color: "#fff" } },
       content: [
         { columns: [
           { stack: [
@@ -472,45 +409,23 @@
           logoDataUrl ? { image: logoDataUrl, width: 110, alignment: "right" } : { text: "CG Conseil", bold: true, alignment: "right" }] },
         { canvas: [{ type: "line", x1: 0, y1: 4, x2: 511, y2: 4, lineWidth: 1.5, lineColor: "#e2001a" }], margin: [0, 0, 0, 8] },
 
-        h2("1. Identification de la session"),
+        h2("1. Session"),
         { table: { widths: ["auto", "*", "auto", "*"], body: [
           [{ text: "Nom", bold: true, color: "#555" }, P.nom, { text: "Prénom", bold: true, color: "#555" }, P.prenom],
           [{ text: "Date de formation", bold: true, color: "#555" }, dateFr, { text: "Lieu", bold: true, color: "#555" }, "Casteau (centre de formation CG Conseil)"],
-          [{ text: "Véhicule simulé", bold: true, color: "#555" }, S.vehicule || P.vehicule || "________", { text: "Secteur", bold: true, color: "#555" }, S.secteur || ""],
+          [{ text: "Véhicule simulé", bold: true, color: "#555" }, S.vehicule || P.vehicule || "", { text: "Secteur", bold: true, color: "#555" }, S.secteur || ""],
           [{ text: "Simulateur", bold: true, color: "#555" }, "ATLAS™ Groupe lourd (Acreos) – logiciel GSTA Pro", { text: "Module", bold: true, color: "#555" }, "Agrément SPW n° OCF-076"],
-        ] }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0, hLineColor: () => "#ccc", hLineStyle: () => ({ dash: { length: 1, space: 2 } }) } },
+        ] }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0, hLineColor: () => "#ccc", hLineStyle: () => ({ dash: { length: 1, space: 2 } }), paddingTop: () => 4, paddingBottom: () => 4 } },
 
-        h2("2. Déroulement de la formation"),
-        { text: "Structure et durées prévues par le programme agréé, en regard des durées enregistrées par le simulateur. Chaque séquence pédagogique comprend un premier passage, un débriefing automatique et un second passage ; les deux débriefings avec le responsable de séance se déroulent hors simulateur.", style: "sub" },
+        h2("2. Durée des séquences"),
         { table: { headerRows: 1, widths: ["auto", "*", "auto", "auto", "auto"], body: rows }, layout },
-        
 
-        h2("3. Consommation – indicateur principal du module"),
-        { text: `Consommation moyenne à chaque passage, en regard de l'objectif paramétré (${OBJ_CONSO} l/100 km). Les valeurs absentes de l'export GSTA proviennent du relevé à l'écran du simulateur ; une case vide signifie qu'aucune valeur n'a été relevée.`, style: "sub" },
-        { table: { headerRows: 1, widths: ["*", "auto", "auto", "auto", "auto", "auto"], body: cr }, layout, fontSize: 8.5 },
-        ecoTable,
+        h2("3. Consommation par séquence"),
+        { table: { headerRows: 1, widths: ["auto", "*", "auto", "auto", "auto"], body: cr }, layout },
 
-        h2("4. Résultats globaux"),
-        { text: ["Moyenne générale de la session : ", badge(P.moyenne), "   Compétences génériques évaluées par le simulateur :"], style: "sub" },
-        gen,
-        { text: "Compétences métier", style: "h3", margin: [0, 4, 0, 3] },
-        { table: { headerRows: 1, widths: ["*", "auto"], body: met }, layout },
-
-        h2("5. Détail par séquence – comparaison des deux passages", { pageBreak: "before", margin: [0, 0, 0, 6] }),
-        { text: "Le premier passage constitue la situation de référence ; le second passage est réalisé après le débriefing automatique. Les objectifs sont ceux paramétrés dans le simulateur.", style: "sub" },
-        ...detail,
-
-        h2("6. Débriefing final et axes de progression"),
-        { table: { widths: ["*"], body: [[{ stack: [
-          { ul: [
-            { text: [{ text: "Points forts : ", bold: true }, K.forts] },
-            { text: [{ text: "Progression mesurée : ", bold: true }, K.progression] },
-            { text: [{ text: "Points à améliorer : ", bold: true }, K.ameliorer] }] }] }]] }, layout: { hLineColor: () => "#ccc", vLineColor: () => "#ccc" } },
-        { table: { widths: ["*"], heights: [110], body: [[{ text: "Observations du responsable de séance", bold: true }]] }, layout: { hLineColor: () => "#ccc", vLineColor: () => "#ccc" }, margin: [0, 6, 0, 0] },
-
-        h2("7. Attestation de réalisation"),
-        { text: `Le participant a suivi le module « Conduite rationnelle avec pratique sur simulateur » (agrément OCF-076) le ${dateFr} sur le simulateur ATLAS™ du centre de formation CG Conseil à Casteau. Le présent compte rendu est établi sur la base du rapport généré par le simulateur (logiciel GSTA Pro, export du ${P.date}), conservé en annexe conformément aux modalités de traçabilité prévues par l'agrément.`, margin: [0, 0, 0, 8] },
-      ].filter(Boolean),
+        h2("4. Attestation"),
+        { text: `Le participant a suivi le module « Conduite rationnelle avec pratique sur simulateur » (agrément OCF-076) le ${dateFr} sur le simulateur ATLAS™ du centre de formation CG Conseil à Casteau. L'export du simulateur (logiciel GSTA Pro) est conservé avec le présent compte rendu.`, margin: [0, 0, 0, 8] },
+      ],
     };
   }
 
@@ -523,6 +438,7 @@
 
   root.GSTA = { SEQUENCES, CRITERES, itemsToLines, parse, build, constats, docDefinition, dateFrancaise, num, fr };
 })(typeof window !== "undefined" ? window : globalThis);
+
 
 </script>
 <script type="module">
@@ -578,7 +494,7 @@ function fillForm() {
     if (!s.p1) warns.push(`Séquence ${q.n} : aucun exercice trouvé dans l'export.`);
     else if (!s.p2) warns.push(`Séquence ${q.n} : un seul passage enregistré.`);
     if (s.note) warns.push(`Séquence ${q.n} : ${s.note}`);
-    const cell = (p) => p ? `${p.duree} min ${badge(p.score)}` : "–";
+    const cell = (p) => p ? `${p.duree} min` : "–";
     let conso = "";
     if (q.n === "1") conso = '<td class="c" colspan="2"><span class="hint">sans objet</span></td>';
     else {
