@@ -254,11 +254,21 @@
         if ((m = L.match(/^(?:(\d{4}-\d{2}-\d{2})\s+)?(.*?)\s*(?:(\d+)h\s*)?(\d+)m\s+(\d+%|En cours\.\.\.)\s*$/))) {
           if (m[1]) lastDate = m[1];
           m = [m[0], m[1], m[2], String((parseInt(m[3] || "0") * 60) + parseInt(m[4])), m[5]];
-          const ctx = lines.slice(Math.max(0, i - 2), i + 3).join(" ");
+          const ctx = lines.slice(Math.max(0, i - 4), i + 5).join(" ");
           const sm = ctx.match(/S(\d)\s*[-–]/);
           const exoNames = ["Prise de poste", "Eco-conduite", "Conduite en déclivité", "Conduite de jour", "Conduite pluie"];
           const exo = exoNames.find((e) => ctx.includes(e)) || "";
-          current = { seq: sm ? sm[1] : "?", exo: exo === "Eco-conduite" ? "Éco-conduite" : exo === "Conduite pluie" ? "Conduite sous pluie" : exo,
+          // Séquence de l'agrément d'après le nom du parcours (la numérotation GSTA varie d'un export à l'autre)
+          const low = ctx.toLowerCase();
+          let seq = "";
+          if (exo === "Prise de poste" || /prise de poste|prise en main/.test(low)) seq = "1";
+          else if (exo === "Conduite en déclivité" || /relief|déclivité|montées/.test(low)) seq = "3";
+          else if (exo === "Conduite de jour" || /autoroute|voies rapides/.test(low)) seq = "4";
+          else if (exo === "Conduite pluie" || /météo|pluie|dégradées/.test(low)) seq = "5";
+          else if (/urbain|économique en/.test(low)) seq = "2";
+          else if (/final|synthèse/.test(low)) seq = "6";
+          if (!seq) seq = sm ? sm[1] : "?";
+          current = { seq, exo: exo === "Eco-conduite" ? "Éco-conduite" : exo === "Conduite pluie" ? "Conduite sous pluie" : exo,
             duree: +m[3], score: m[4].startsWith("En") ? null : parseInt(m[4]), criteres: {} };
           out.exercices.push(current);
           fragments = [];
