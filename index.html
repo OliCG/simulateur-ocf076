@@ -317,8 +317,8 @@
     const conso = {};
     ["2", "3", "4", "5", "6"].forEach((n) => {
       const s = seqData[n];
-      const fromPdf = [s.p1 && s.p1.criteres["Consommation moyenne"] ? num(s.p1.criteres["Consommation moyenne"].res) : null,
-                       s.p2 && s.p2.criteres["Consommation moyenne"] ? num(s.p2.criteres["Consommation moyenne"].res) : null];
+      const pdfVal = (p) => { const v = p && p.criteres["Consommation moyenne"] ? num(p.criteres["Consommation moyenne"].res) : null; return v != null && v > 0 ? v : null; };
+      const fromPdf = [pdfVal(s.p1), pdfVal(s.p2)];
       const typed = (saisie.conso && saisie.conso[n]) || [null, null];
       conso[n] = [fromPdf[0] != null ? fromPdf[0] : typed[0], fromPdf[1] != null ? fromPdf[1] : typed[1]];
       conso[n] = conso[n].map((v) => (v == null || v === "" || isNaN(v) || +v <= 0 ? null : +v));
