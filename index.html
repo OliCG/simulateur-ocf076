@@ -92,9 +92,9 @@
 
 <div class="card hidden" id="cardSeq">
   <h2>3. Séquences lues dans l'export et consommations</h2>
-  <p class="hint">Les durées viennent de l'export ; la durée réalisée (tous passages + débriefing intermédiaire) est préremplie et reste modifiable, par exemple quand le simulateur n'a pas enregistré un parcours. Pour la consommation, la valeur lue dans l'export est reprise telle quelle (case grisée). Quand l'export ne la donne pas, relève la consommation moyenne affichée à l'écran du simulateur pour ce passage et saisis-la en l/100 km. Une case laissée vide reste vide dans le compte rendu : n'inscris jamais une valeur estimée.</p>
+  <p class="hint">Les durées des passages viennent de l'export et restent modifiables : si le simulateur n'a pas enregistré un passage, tape la durée observée sur la machine. La durée réalisée se recalcule (1er passage + débriefing intermédiaire + 2e passage). Pour la consommation, la valeur lue dans l'export est reprise telle quelle (case grisée). Quand l'export ne la donne pas, relève la consommation moyenne affichée à l'écran du simulateur pour ce passage et saisis-la en l/100 km. Une case laissée vide reste vide dans le compte rendu : n'inscris jamais une valeur estimée.</p>
   <table id="seqTable">
-    <thead><tr><th>Séquence</th><th class="c">Prévu</th><th class="c">1er passage</th><th class="c">2e passage</th><th class="c">Durée réalisée (min)</th><th class="c">Conso 1er (l/100 km)</th><th class="c">Conso 2e (l/100 km)</th></tr></thead>
+    <thead><tr><th>Séquence</th><th class="c">Prévu</th><th class="c">1er passage (min)</th><th class="c">2e passage (min)</th><th class="c">Durée réalisée</th><th class="c">Conso 1er (l/100 km)</th><th class="c">Conso 2e (l/100 km)</th></tr></thead>
     <tbody></tbody>
   </table>
 </div>
@@ -505,10 +505,11 @@ function fillForm() {
     if (!s.p1) warns.push(`Séquence ${q.n} : aucun exercice trouvé dans l'export.`);
     else if (!s.p2) warns.push(`Séquence ${q.n} : un seul passage enregistré.`);
     if (s.note) warns.push(`Séquence ${q.n} : ${s.note}`);
-    const cell = (p) => p ? `${p.duree} min` : "–";
-    const sim = (s.all || []).reduce((a, e) => a + (e.duree || 0), 0);
-    const r = sim > 0 ? sim + (q.auto || 0) : null;
-    const dur = `<td class="c"><input type="number" step="1" min="0" max="300" id="d${q.n}" value="${r == null ? "" : r}" ${r == null ? 'placeholder="à saisir"' : ""}></td>`;
+    const list = s.all || [];
+    const v1 = list.length ? list[0].duree : null;
+    const v2 = list.length > 1 ? list.slice(1).reduce((a, e) => a + (e.duree || 0), 0) : null;
+    const pin = (i, v) => `<td class="c"><input type="number" step="1" min="0" max="300" id="p${q.n}_${i}" value="${v == null || v === 0 ? "" : v}" placeholder="à saisir" oninput="recalc('${q.n}')"></td>`;
+    const dur = `<td class="c"><strong id="d${q.n}"></strong></td>`;
     let conso = "";
     if (q.n === "1") conso = '<td class="c" colspan="2"><span class="hint">sans objet</span></td>';
     else {
@@ -516,12 +517,22 @@ function fillForm() {
       const inp = (i, v) => `<td class="c"><input type="number" step="0.1" min="0" max="99" id="c${q.n}_${i}" value="${v == null ? "" : v.toFixed(2).replace(/\.?0+$/, "")}" ${v == null ? 'placeholder="écran"' : "readonly title=\"valeur lue dans l'export\""}></td>`;
       conso = inp(0, a) + inp(1, b);
     }
-    tb.insertAdjacentHTML("beforeend", `<tr><td>${q.n}. ${q.titre}</td><td class="c">${q.prevu} min</td><td class="c">${cell(s.p1)}</td><td class="c">${cell(s.p2)}</td>${dur}${conso}</tr>`);
+    tb.insertAdjacentHTML("beforeend", `<tr><td>${q.n}. ${q.titre}</td><td class="c">${q.prevu} min</td>${pin(0, v1)}${pin(1, v2)}${dur}${conso}</tr>`);
+    recalc(q.n);
   });
   $("warnings").innerHTML = warns.map((w) => `<div class="warn">${w}</div>`).join("");
   ["cardSession", "cardSeq", "cardGen"].forEach((id) => $(id).classList.remove("hidden"));
   $("preview").classList.add("hidden");
 }
+
+function dureeSeq(n) {
+  const q = GSTA.SEQUENCES.find((x) => x.n === n);
+  const a = $("p" + n + "_0").value, b = $("p" + n + "_1").value;
+  const d1 = a === "" ? 0 : parseInt(a), d2 = b === "" ? 0 : parseInt(b);
+  if (d1 + d2 <= 0) return null;
+  return d1 + d2 + (d2 > 0 ? (q.auto || 0) : 0);
+}
+window.recalc = function (n) { const r = dureeSeq(n); $("d" + n).textContent = r == null ? "–" : r + " min"; };
 
 function collect() {
   const conso = {};
@@ -530,7 +541,7 @@ function collect() {
     conso[n] = [a === "" ? null : parseFloat(a), b === "" ? null : parseFloat(b)];
   });
   const durees = {};
-  ["1", "2", "3", "4", "5", "6"].forEach((n) => { const v = $("d" + n).value; durees[n] = v === "" ? null : parseInt(v); });
+  ["1", "2", "3", "4", "5", "6"].forEach((n) => { durees[n] = dureeSeq(n); });
   const p = Object.assign({}, P, { nom: $("nom").value.trim(), prenom: $("prenom").value.trim(), date: $("date").value || P.date });
   const M = GSTA.build(p, {
     conso, durees, vehicule: $("vehicule").value, secteur: $("secteur").value, dateFr: GSTA.dateFrancaise(p.date),
